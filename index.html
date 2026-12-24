@@ -220,6 +220,8 @@ main{position:relative;flex:1;min-height:0;display:flex}
 #menu .note{padding:8px 12px 4px;font-size:12px;line-height:1.45;color:var(--dim)}
 #menu .seg{display:flex;gap:2px;margin:4px 6px 2px;padding:3px;border-radius:11px;background:var(--soft)}
 #menu .seg button{flex:1;justify-content:center;height:34px;padding:0 4px;gap:0;border-radius:8px;font-size:12.5px;white-space:nowrap}
+#menu .seg.wrap{flex-wrap:wrap}
+#menu .seg.wrap button{flex:1 1 30%}
 #menu .seg button.sel{background:var(--bar);box-shadow:0 1px 4px var(--barsh)}
 #scrim{display:none;position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.35);touch-action:none}
 @media (max-width:719px){
@@ -341,15 +343,49 @@ const onc = () => theme === 'dark' ? '#12161F' : '#FFFFFF';   // check-mark / ba
 const PRI = [null, { n: 'High', c: '#D14343' }, { n: 'Medium', c: '#D89A0F' }, { n: 'Low', c: '#4F72A6' }];
 const flagSvg = (c, x, y, sz = 14) => `<path transform="translate(${x},${y}) scale(${sz / 24})" d="M5 21V4M5 4h12l-2.5 4.5L17 13H5" fill="${c}" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 const starSvg = on => `<svg width="20" height="20" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>`;
-let theme = 'frost';
-try { const old = localStorage.getItem('mm_theme'); theme = localStorage.getItem('mm_theme_v2') || (old && old !== 'warm' ? old : 'frost'); } catch (e) {}   // earlier warm default moves to Frost once
-if (!PAL[theme]) theme = 'frost';
+let themePref = 'frost';   // what the user picked ('auto' or a theme name)
+try { const old = localStorage.getItem('mm_theme'); themePref = localStorage.getItem('mm_theme_v2') || (old && old !== 'warm' ? old : 'frost'); } catch (e) {}   // earlier warm default moves to Frost once
+if (themePref !== 'auto' && !PAL[themePref]) themePref = 'frost';
+/* Is the sun up at (lat, lon)? Standard low-precision solar position; -0.833° is the usual sunrise/sunset horizon. */
+function sunUp(date, lat, lon) {
+  const r = Math.PI / 180, d = date.getTime() / 86400000 - 10957.5;
+  const M = (357.5291 + 0.98560028 * d) * r;
+  const L = M + (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M) + 282.9372) * r;
+  const e = 23.4397 * r, dec = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.sin(L) * Math.cos(e), Math.cos(L));
+  const H = (280.16 + 360.9856235 * d + lon) * r - ra;
+  return Math.asin(Math.sin(lat * r) * Math.sin(dec) + Math.cos(lat * r) * Math.cos(dec) * Math.cos(H)) > -0.833 * r;
+}
+function savedPlace() { try { const g = JSON.parse(localStorage.getItem('mm_geo')); return Array.isArray(g) && g.every(Number.isFinite) ? g : null; } catch (e) { return null; } }
+const LIGHTS = ['frost', 'warm', 'contrast'];
+let lightPref = 'frost';   // which light theme Auto uses by day
+try { const l = localStorage.getItem('mm_light'); if (LIGHTS.includes(l)) lightPref = l; } catch (e) {}
+function setLight(t) { if (!LIGHTS.includes(t)) return; lightPref = t; try { localStorage.setItem('mm_light', t); } catch (e) {} applyTheme(); renderAll(); }
+function resolveTheme() {
+  if (themePref !== 'auto') return themePref;
+  const g = savedPlace(), now = new Date();
+  const day = g ? sunUp(now, g[0], g[1]) : now.getHours() >= 6 && now.getHours() < 18;   // without a location: 6am–6pm
+  return day ? lightPref : 'dark';
+}
+let theme = resolveTheme();   // the theme actually on screen
 const pal = () => PAL[theme];
 function applyTheme() {
+  theme = resolveTheme();
   if (theme === 'warm') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme);
-  try { localStorage.setItem('mm_theme_v2', theme); } catch (e) {}
+  try { localStorage.setItem('mm_theme_v2', themePref); } catch (e) {}
   $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--tabbar').trim();
 }
+function locateForAuto() {   // asked only when you choose Auto; kept on this device, rounded to ~10 km
+  const fail = () => { if (!savedPlace()) toast('No location — Auto will use 6am–6pm'); };
+  if (!navigator.geolocation) { fail(); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    try { localStorage.setItem('mm_geo', JSON.stringify([+p.coords.latitude.toFixed(1), +p.coords.longitude.toFixed(1)])); } catch (e) {}
+    refreshTheme(); toast('Auto theme follows sunrise and sunset');
+  }, fail, { timeout: 10000, maximumAge: 86400000 });
+}
+function setTheme(t) { themePref = t; applyTheme(); renderAll(); if (t === 'auto') locateForAuto(); }
+function refreshTheme() { if (themePref === 'auto' && resolveTheme() !== theme) { applyTheme(); renderAll(); } }
+setInterval(refreshTheme, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshTheme(); });
 
 /* ---------- data store (Firebase or local) ---------- */
 let maps = {};            // id -> {id,title,rootId,nodes,updatedAt}
@@ -1112,13 +1148,14 @@ function closeMenu() { const mn = $('#menu'); if (mn.style.display === 'none') r
 function openMenu(btn) {
   const r = btn.getBoundingClientRect(), mn = $('#menu'); lastFocus = btn;
   const it = (id, icon, label, cls = '') => `<button role="menuitem" data-m="${id}" class="${cls}">${ic(icon, 18)}<span>${label}</span></button>`;
-  const seg = (title, key, cur, opts, cls = '') => `<div class="${cls}"><div class="h">${title}</div><div class="seg" role="group" aria-label="${title}">${opts.map(([k, l]) => `<button role="menuitemradio" aria-checked="${cur === k}" data-m="${key}:${k}" class="${cur === k ? 'sel' : ''}">${l}</button>`).join('')}</div></div>`;
+  const seg = (title, key, cur, opts, cls = '') => `<div class="${cls}"><div class="h">${title}</div><div class="seg${opts.length > 4 ? ' wrap' : ''}" role="group" aria-label="${title}">${opts.map(([k, l]) => `<button role="menuitemradio" aria-checked="${cur === k}" data-m="${key}:${k}" class="${cur === k ? 'sel' : ''}">${l}</button>`).join('')}</div></div>`;
   const note = store.kind === 'firebase' ? (store.email ? 'Signed in as ' + store.email : 'Synced with Firebase.')
     : 'Saved in this browser only. Export to keep a backup.' + (location.protocol === 'file:' ? ' Moving or renaming this file can hide your maps.' : '');
   mn.innerHTML = '<div class="grab"></div>' + it('rename', 'pen', 'Rename map') + '<hr>'
     + seg('Order', 'order', curSort(), [['az', 'A–Z'], ['manual', 'Manual']])
     + seg('Branch sides', 'sides', curSides(), [['balance', 'Both'], ['left', 'Left'], ['right', 'Right'], ['manual', 'Manual']], 'desk')
-    + seg('Theme', 'theme', theme, [['frost', 'Frost'], ['warm', 'Warm'], ['dark', 'Dark'], ['contrast', 'Contrast']])
+    + seg('Theme', 'theme', themePref, [['auto', 'Auto'], ['frost', 'Frost'], ['warm', 'Warm'], ['dark', 'Dark'], ['contrast', 'Contrast']])
+    + (themePref === 'auto' ? seg('Day theme (Auto)', 'light', lightPref, [['frost', 'Frost'], ['warm', 'Warm'], ['contrast', 'Contrast']]) : '')
     + '<hr>' + it('import', 'upload', 'Import map…') + it('export', 'down', 'Export this map') + it('exportall', 'down', 'Export all maps')
     + '<hr>' + it('keys', 'keys', 'Keyboard shortcuts', 'desk') + (store.signOut ? it('signout', 'out', 'Sign out') : '') + it('delete', 'trash', 'Delete this map', 'danger')
     + `<div class="note">${esc(note)}</div>`;
@@ -1139,7 +1176,8 @@ $('#menu').addEventListener('click', e => {
   else if (a === 'signout' && store.signOut) store.signOut();
   else if (a.startsWith('order:')) setSortMode(a.slice(6))
   else if (a.startsWith('sides:')) setSidesMode(a.slice(6))
-  else if (a.startsWith('theme:')) { theme = a.slice(6); applyTheme(); renderAll(); }
+  else if (a.startsWith('theme:')) { setTheme(a.slice(6)); }
+  else if (a.startsWith('light:')) setLight(a.slice(6));
   else if (a === 'delete') askConfirm(`Delete “${curDoc.title}” and all its nodes? This can't be undone.`, 'Delete map', () => {
     const id = curId; cancelSave(id); delete maps[id]; Promise.resolve(store.remove(id)).catch(e => { console.error(e); toast('Could not delete on the server'); }); const rest = Object.keys(maps);
     if (!rest.length) { const d = newMapDoc('My first map'); d.createdAt = Date.now(); maps[d.id] = d; persist(d); rest.push(d.id); }
