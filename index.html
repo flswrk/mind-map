@@ -191,7 +191,8 @@ main{position:relative;flex:1;min-height:0;display:flex}
 #sheet .acts button.danger{color:var(--danger);border-color:var(--danger)}
 #sheet .lab{margin-top:12px;font-size:12.5px;font-weight:600;color:var(--dim)}
 
-#tabList .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:320px}
+#tabList .tab{flex:0 1 auto;min-width:0}
+#tabList .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:200px}
 
 /* find bar, pinned maps */
 #findbar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);z-index:12;height:48px;display:none;align-items:center;gap:2px;padding:0 6px 0 14px;background:var(--bar);border-radius:14px;box-shadow:0 6px 20px var(--barsh)}
@@ -946,10 +947,28 @@ function mapName(id) {   // duplicate titles get "(2)", "(3)" so they can be tol
   const same = Object.keys(maps).filter(k => (maps[k].title || 'Untitled') === t).sort((a, b) => (maps[a].createdAt || 0) - (maps[b].createdAt || 0) || a.localeCompare(b));
   const i = same.indexOf(id); return i > 0 ? `${t} (${i + 1})` : t;
 }
-function renderTabs() {   // only the active map is shown; pick another from All maps
-  renderAllTab(); const c = maps[curId]; if (!c) return;
-  const st = docStats(c), p = st.t ? Math.round(st.d * 100 / st.t) + '%' : '';
-  $('#tabList').innerHTML = `<button class="tab ${view !== 'maps' ? 'on' : ''}" data-map="${esc(curId)}" aria-current="${view !== 'maps' ? 'page' : 'false'}" title="Open this map"><span class="nm">${esc(mapName(curId))}</span><small>${p}</small></button>`;
+/* Up to 3 recent maps as tabs. A tab keeps its place; a newly opened map takes the place of the least recently used one. */
+let recent = { tabs: [], used: [] };   // tabs: left to right · used: most recent first
+try { const r = JSON.parse(localStorage.getItem('mm_recent')); if (r && Array.isArray(r.tabs) && Array.isArray(r.used)) recent = r; } catch (e) {}
+function recentTabs() {
+  const tabs = [...new Set(recent.tabs)].filter(id => maps[id]).slice(0, 3);
+  const used = [curId, ...recent.used.filter(id => id !== curId && tabs.includes(id))];
+  if (!tabs.includes(curId)) {
+    if (tabs.length < 3) tabs.push(curId);
+    else { const old = [...tabs].sort((a, b) => ((used.indexOf(b) + 1) || 99) - ((used.indexOf(a) + 1) || 99))[0]; tabs[tabs.indexOf(old)] = curId; }
+  }
+  Object.keys(maps).filter(id => !tabs.includes(id)).sort((a, b) => (maps[b].updatedAt || 0) - (maps[a].updatedAt || 0))
+    .slice(0, 3 - tabs.length).forEach(id => tabs.push(id));   // fill empty places with the latest edited maps
+  recent = { tabs, used: used.filter(id => tabs.includes(id)) };
+  try { localStorage.setItem('mm_recent', JSON.stringify(recent)); } catch (e) {}
+  return tabs;
+}
+function renderTabs() {
+  renderAllTab(); if (!maps[curId]) return;
+  $('#tabList').innerHTML = recentTabs().map(id => {
+    const st = docStats(maps[id]), p = st.t ? Math.round(st.d * 100 / st.t) + '%' : '', on = id === curId && view !== 'maps';
+    return `<button class="tab ${on ? 'on' : ''}" data-map="${esc(id)}" aria-current="${on ? 'page' : 'false'}" title="${esc(mapName(id))}"><span class="nm">${esc(mapName(id))}</span><small>${p}</small></button>`;
+  }).join('');
 }
 function renderMobileHead() {
   if (!curDoc) return; const s = docStats(curDoc);
@@ -1136,7 +1155,7 @@ document.addEventListener('click', e => {
   const fv = e.target.closest('[data-fav]'); if (fv) { toggleFav(fv.dataset.fav); return; }
   const ms = e.target.closest('[data-ms]'); if (ms) { mapSort = ms.dataset.ms; try { localStorage.setItem('mm_mapsort', mapSort); } catch (er) {} renderMaps(); return; }
   if (e.target.closest('#newMap2')) { createMap(); return; }
-  const m = e.target.closest('[data-map]'); if (m && !e.target.closest('#menu')) { openMap(m.dataset.map); if (view !== 'map') { view = 'map'; needFit = true; renderAll(); } else if (m.id === '' && m.closest('#tabList')) fit(); return; }   // tapping the already-open tab fits the map to the screen
+  const m = e.target.closest('[data-map]'); if (m && !e.target.closest('#menu')) { const same = m.dataset.map === curId; openMap(m.dataset.map); if (view !== 'map') { view = 'map'; needFit = true; renderAll(); } else if (same && m.closest('#tabList')) fit(); return; }   // tapping the already-open tab fits the map to the screen
   const v = e.target.closest('[data-v]'); if (v) { view = v.dataset.v; needFit = view === 'map'; selectedId = view === 'map' ? selectedId : null; endRename(false); renderAll(); return; }
   if (!e.target.closest('#menu') && !e.target.closest('#menuBtn') && !e.target.closest('#menuBtnM')) $('#menu').style.display = 'none';
 });
