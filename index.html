@@ -145,12 +145,11 @@ main{position:relative;flex:1;min-height:0;display:flex}
 /* maps view (mobile) */
 #mapsView{display:none;flex:1;overflow-y:auto;padding:20px 16px 150px}
 #mapsView h1{font-size:26px;margin:0}
-.mrow{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:0 14px;margin-top:10px;border-radius:16px;border:0;background:var(--chip);box-shadow:0 0 0 1px var(--line);text-align:left}
+.mrow{display:flex;align-items:center;width:100%;min-height:76px;padding:0 14px;border:0;border-top:4px solid var(--fc);border-radius:0 12px 12px 12px;background:var(--ft);text-align:left}
 .mrow.on{box-shadow:0 0 0 1.5px var(--accent)}
 .mrow .tx{display:flex;flex-direction:column;gap:3px;min-width:0}
 .mrow b{font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mrow small{font-size:12.5px;color:var(--dim)}
-.mrow em{margin-left:auto;font-style:normal;font-size:13px;font-weight:600;color:var(--dim)}
 #fab{position:fixed;right:18px;bottom:calc(90px + env(safe-area-inset-bottom));height:56px;padding:0 22px 0 18px;border:0;border-radius:18px;background:var(--tx);color:var(--bg);display:none;align-items:center;gap:10px;font-size:15px;font-weight:600;box-shadow:0 8px 22px var(--barsh);z-index:15}
 
 /* all maps view (desktop) */
@@ -158,16 +157,15 @@ main{position:relative;flex:1;min-height:0;display:flex}
 .msearch{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--bar);box-shadow:0 0 0 1px var(--line);color:var(--dim);flex:1;min-width:200px;max-width:420px}
 .msearch input{flex:1;min-width:0;border:0;background:transparent;font-size:14.5px;color:var(--tx);outline:none;height:44px}
 .newbtn{height:48px;padding:0 18px;border:0;border-radius:14px;background:var(--tx);color:var(--bg);display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
-.mlist{margin-top:6px}
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:16px}
+.mlist .empty{grid-column:1/-1}
 #allMapsTab{margin-right:6px;flex:none}
 @media (min-width:720px){
   body[data-view=maps] #mapView{display:none}
   body[data-view=maps] #mapsView{display:block;padding:28px 32px 40px}
   #mapsView h1{font-size:24px}
-  #mapsView .mlist{display:flex;flex-direction:column;gap:10px;margin-top:14px;max-width:760px}
+  #mapsView .mlist{margin-top:14px;max-width:760px}
   #mapsView .mhd,#mapsView .chips{max-width:760px}
-  #mapsView .mrow,#mapsView .mitem{margin-top:0}
-  #mapsView .mitem .mrow{margin-top:0}
   #mapsView .mhd{margin-bottom:4px}
 }
 @media (max-width:719px){ #allMapsTab,.newbtn{display:none} #mapsView .msearch{margin-top:14px;max-width:none;flex:1 1 100%} }
@@ -201,9 +199,10 @@ main{position:relative;flex:1;min-height:0;display:flex}
 #findbar .ibtn{width:36px;height:36px}
 #mapView.finding .floatbar{display:none}
 @media (max-width:719px){#findbar{bottom:auto;top:12px;left:10px;right:10px;transform:none}#findbar input{flex:1;width:0;min-width:0;font-size:16px}}
-.mitem{position:relative;margin-top:10px}
-.mitem .mrow{margin-top:0;padding-right:92px}
-.star{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:10px;background:transparent;display:flex;align-items:center;justify-content:center;padding:0;color:var(--dim)}
+.mitem{position:relative;min-width:0;padding-top:14px}
+.mitem::before{content:"";position:absolute;left:0;top:0;width:80px;height:14px;background:var(--fc);border-radius:10px 10px 0 0}
+.mitem .mrow{padding-right:52px}
+.star{position:absolute;right:8px;top:calc(50% + 9px);transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:10px;background:transparent;display:flex;align-items:center;justify-content:center;padding:0;color:var(--dim)}
 .star:hover{background:var(--hover)}
 .star.on{color:#D89A0F}
 
@@ -760,8 +759,8 @@ function render() {
       if (s.t && !isMobile()) body += `<text x="${o.x + o.w - 14}" y="${o.y + 4}" font-size="11" font-weight="500" text-anchor="end" style="fill:var(--roottx);opacity:.8">${s.d}/${s.t}</text>`;
     } else {
       const l1 = o.depth === 1;
-      const stroke = theme === 'contrast' ? c : trk, sw = theme === 'contrast' ? 1.5 : 1;
-      body += `<rect x="${o.x}" y="${top}" width="${o.w}" height="${o.h}" rx="${l1 ? 12 : 10}" fill="${l1 ? tint : 'var(--chip)'}" ${l1 ? '' : `stroke="${stroke}" stroke-width="${sw}"`}/>`;
+      const edge = theme === 'contrast' && !l1 ? `stroke="${c}" stroke-width="1.5"` : '';   // high contrast keeps its outline on deeper layers
+      body += `<rect x="${o.x}" y="${top}" width="${o.w}" height="${o.h}" rx="${l1 ? 12 : 10}" fill="${tint}" ${edge}/>`;
       const ix = o.x + o.pad, tx = ix + o.icon + 8;
       if (o.parent) body += ringSvg(c, trk, o.s.d, o.s.t, ix, o.y - 9, 18, id);
       else body += boxSvg(c, n.done, ix, o.y - 8, id);
@@ -984,8 +983,7 @@ function mapsListHtml() {
   const ids = Object.keys(maps).filter(id => !q || (maps[id].title || '').toLowerCase().includes(q)).sort((a, b) => (maps[b].fav ? 1 : 0) - (maps[a].fav ? 1 : 0) || (mapSort === 'az' ? COLL.compare(maps[a].title || '', maps[b].title || '') : (maps[b].updatedAt || 0) - (maps[a].updatedAt || 0)));
   if (!ids.length) return `<div class="empty">${q ? 'No maps match “' + esc(q) + '”' : 'No maps yet'}</div>`;
   return ids.map(id => { const d = maps[id], s = docStats(d), ci = (Object.values(d.nodes).find(n => n.parent === d.rootId)?.color ?? 2) % 6;
-    const rg = ringSvg(pal().strong[ci], pal().track[ci], s.d, s.t, 0, 0, 34).replace('<g ', '<svg width="34" height="34" style="flex:none"><g ').replace(/<\/g>$/, '</g></svg>');
-    return `<div class="mitem"><button class="mrow ${id === curId ? 'on' : ''}" data-map="${esc(id)}" data-open="1">${rg}<span class="tx"><b>${esc(mapName(id))}</b><small>${s.d} of ${s.t} tasks · ${fmtAgo(d.updatedAt)}</small></span><em>${s.t ? Math.round(s.d * 100 / s.t) + '%' : ''}</em></button><button class="star ${d.fav ? 'on' : ''}" data-fav="${esc(id)}" aria-pressed="${!!d.fav}" aria-label="${d.fav ? 'Unpin from top' : 'Pin to top'}" title="${d.fav ? 'Unpin' : 'Pin to top'}">${starSvg(!!d.fav)}</button></div>`; }).join('');
+    return `<div class="mitem" style="--fc:${pal().strong[ci]};--ft:${pal().tint[ci]}"><button class="mrow ${id === curId ? 'on' : ''}" data-map="${esc(id)}" data-open="1"><span class="tx"><b>${esc(mapName(id))}</b><small>${s.d} of ${s.t} tasks${s.t ? ' · ' + Math.round(s.d * 100 / s.t) + '%' : ''} · ${fmtAgo(d.updatedAt)}</small></span></button><button class="star ${d.fav ? 'on' : ''}" data-fav="${esc(id)}" aria-pressed="${!!d.fav}" aria-label="${d.fav ? 'Unpin from top' : 'Pin to top'}" title="${d.fav ? 'Unpin' : 'Pin to top'}">${starSvg(!!d.fav)}</button></div>`; }).join('');
 }
 function renderMaps() {
   const n = Object.keys(maps).length;
